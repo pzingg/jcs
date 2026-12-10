@@ -45,8 +45,10 @@ defmodule Jcs do
       raise RuntimeError, "JCS requires OTP 25, you have #{otp}"
     end
 
+    # Every binary in the output is valid UTF-8 already, and IO.chardata_to_string/1
+    # takes time quadratic in the nesting depth of its argument.
     canonicalize(data, [])
-    |> IO.chardata_to_string()
+    |> IO.iodata_to_binary()
   end
 
   @doc """
@@ -224,10 +226,12 @@ defmodule Jcs do
     output ++ ["\"", encode_basestring(data), "\""]
   end
 
+  # Output is built as iodata and joined once, in encode/1: joining at every level would
+  # copy each nested value once per level above it.
   defp canonicalize(data, output) when is_list(data) do
     encoded_list =
       Enum.map(data, fn entry -> canonicalize(entry, []) end)
-      |> Enum.join(",")
+      |> Enum.intersperse(",")
 
     output ++ ["[", encoded_list, "]"]
   end
@@ -238,10 +242,9 @@ defmodule Jcs do
       |> Enum.map(&stringify_name/1)
       |> Enum.sort(&sort_properties/2)
       |> Enum.map(fn {name, value} ->
-        {encode_basestring(name), canonicalize(value, [])}
+        ["\"", encode_basestring(name), "\":", canonicalize(value, [])]
       end)
-      |> Enum.map(fn {name, value} -> ["\"", name, "\":", value] end)
-      |> Enum.join(",")
+      |> Enum.intersperse(",")
 
     output ++ ["{", dict, "}"]
   end
