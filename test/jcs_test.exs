@@ -157,6 +157,13 @@ defmodule JcsTest do
 
       assert encoded_1 == encoded_2
     end
+
+    @tag timeout: 10_000
+    test "deeply nested values encode quickly" do
+      deep = Enum.reduce(1..200_000, [], fn _level, inner -> [inner] end)
+      encoded = Jcs.encode(deep)
+      assert byte_size(encoded) == 400_002
+    end
   end
 
   describe "object name coercion" do
