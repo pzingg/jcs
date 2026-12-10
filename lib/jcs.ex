@@ -24,7 +24,9 @@ defmodule Jcs do
 
   Canonicalizes nested object entries and sorts them by their names.
 
-  Entries with the same name are sorted by value.
+  Raises `ArgumentError` for an object with two entries whose names are the same
+  once written as strings, such as `%{:a => 1, "a" => 2}`: JCS input has unique
+  names (RFC 8785, section 3.1).
 
   Numbers are encoded to produce the shortest exact values possible,
   using the Erlang function `:erlang.float_to_binary/2`, which seems
@@ -33,8 +35,8 @@ defmodule Jcs do
   are applied to the results of the conversion to produce the final
   encoding.
 
-  The ordering for the name and value sorting is determined by converting
-  each name and value into UTF-16, while the actual resultant JSON string is
+  The ordering of names is determined by converting each name
+  into UTF-16, while the actual resultant JSON string is
   encoded in UTF-8, according to the particular rules in
   [RFC 8785 - 3.2.2.2 - Serialization of Strings](https://www.rfc-editor.org/rfc/rfc8785#name-serialization-of-strings).
   """
@@ -237,6 +239,7 @@ defmodule Jcs do
       Map.to_list(data)
       |> Enum.map(&stringify_name/1)
       |> Enum.sort(&sort_properties/2)
+      |> unique_names()
       |> Enum.map(fn {name, value} ->
         {encode_basestring(name), canonicalize(value, [])}
       end)
@@ -261,6 +264,16 @@ defmodule Jcs do
       _ ->
         raise ArgumentError, "Invalid JSON object name #{inspect(name)}"
     end
+  end
+
+  # Sorted, two entries with the same name are next to each other.
+  defp unique_names(properties) do
+    Enum.reduce(properties, nil, fn
+      {name, _value}, name -> raise ArgumentError, "duplicate object name #{inspect(name)}"
+      {name, _value}, _previous -> name
+    end)
+
+    properties
   end
 
   defp sort_properties({name1, _value1}, {name2, _value2}) do

@@ -180,5 +180,15 @@ defmodule JcsTest do
         Jcs.encode(%{%{"hello" => "world"} => 2, "a" => 1})
       end)
     end
+
+    test "two names that are the same as strings raise" do
+      assert_raise ArgumentError, ~r/duplicate object name "a"/, fn ->
+        Jcs.encode(%{:a => 1, "a" => 2})
+      end
+
+      assert_raise ArgumentError, ~r/duplicate object name "1"/, fn ->
+        Jcs.encode([%{1 => 1, "1" => 2}])
+      end
+    end
   end
 end
