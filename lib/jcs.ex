@@ -18,6 +18,12 @@ defmodule Jcs do
     0x0D => "\\r"
   }
 
+  # 2^53: every integer of at most this magnitude is exactly an IEEE 754 double.
+  @max_exact_integer 1 <<< 53
+
+  # 2^1024 - 2^970: an integer of this magnitude or more rounds to infinity as a double.
+  @double_overflow (1 <<< 1024) - (1 <<< 970)
+
   @doc """
   Encodes data into a JSON string, in a canonical form according to
   [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785#name-generation-of-canonical-jso).
@@ -37,6 +43,11 @@ defmodule Jcs do
   each name and value into UTF-16, while the actual resultant JSON string is
   encoded in UTF-8, according to the particular rules in
   [RFC 8785 - 3.2.2.2 - Serialization of Strings](https://www.rfc-editor.org/rfc/rfc8785#name-serialization-of-strings).
+
+  An integer is written as the IEEE 754 double nearest to it, as ECMAScript writes
+  the number (RFC 8785, section 3.2.2.3), so `1_000_000_000_000_000_000_000` is
+  `1e+21` and `9_007_199_254_740_993` is `9007199254740992`. An integer too large
+  for a double raises `ArgumentError`.
   """
   def encode(data) do
     otp = System.otp_release()
@@ -216,8 +227,16 @@ defmodule Jcs do
     output ++ [s]
   end
 
-  defp canonicalize(data, output) when is_integer(data) do
+  defp canonicalize(data, output) when is_integer(data) and abs(data) <= @max_exact_integer do
     output ++ [Integer.to_string(data)]
+  end
+
+  defp canonicalize(data, _output) when is_integer(data) and abs(data) >= @double_overflow do
+    raise ArgumentError, "integer #{data} is too large for an IEEE 754 double"
+  end
+
+  defp canonicalize(data, output) when is_integer(data) do
+    canonicalize(nearest_double(data), output)
   end
 
   defp canonicalize(data, output) when is_binary(data) do
@@ -268,6 +287,27 @@ defmodule Jcs do
     utf1 = to_utf16(name1)
     utf2 = to_utf16(name2)
     utf1 <= utf2
+  end
+
+  # The double nearest to an integer of magnitude above 2^53, ties to even, as
+  # ECMAScript's Number(n) gives it. :erlang.float/1 rounds some such integers incorrectly
+  # before OTP 29.1.1 (erlang/otp#11391), so the significand is rounded here with integers
+  # and only the result, which is exactly a double, is converted.
+  defp nearest_double(integer) when integer < 0, do: -nearest_double(-integer)
+
+  defp nearest_double(integer) do
+    shift = bit_length(integer) - 53
+    significand = integer >>> shift
+    rest = integer - (significand <<< shift)
+    half = 1 <<< (shift - 1)
+    up? = rest > half or (rest == half and (significand &&& 1) == 1)
+    significand = if up?, do: significand + 1, else: significand
+    :erlang.float(significand <<< shift)
+  end
+
+  defp bit_length(integer) do
+    <<first, _rest::binary>> = bytes = :binary.encode_unsigned(integer)
+    (byte_size(bytes) - 1) * 8 + length(Integer.digits(first, 2))
   end
 
   # OTP-independent number serialization.
