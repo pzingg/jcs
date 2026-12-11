@@ -1,7 +1,7 @@
 defmodule Jcs.MixProject do
   use Mix.Project
 
-  @version "0.2.0"
+  @version "0.3.0"
   @github_project_url "https://github.com/pzingg/jcs"
 
   def project do

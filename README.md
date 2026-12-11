@@ -37,7 +37,7 @@ by adding `jcs` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:jcs, "~> 0.2.0"}
+    {:jcs, "~> 0.3.0"}
   ]
 end
 ```
@@ -70,3 +70,7 @@ as though not all of the IEEE754 double value examples are able to be encoded
 into Elixir floats. These are commented out as "Elixir can not set this value"
 in the JcsNumbersTest test module.
 
+New in version 0.3.0: numbers whose absolute value is greater than 2^53
+are now "rounded" to the nearest IEE754 double. This will break integrity proofs 
+of data with large numbers that were encoded using the algorithm of earlier
+versions.
