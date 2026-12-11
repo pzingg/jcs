@@ -1,5 +1,7 @@
 defmodule JcsTest do
   use ExUnit.Case
+
+  import Bitwise
   doctest Jcs
 
   test "OTP 25 Ryu" do
@@ -93,6 +95,34 @@ defmodule JcsTest do
     test "integer" do
       encoded = Jcs.encode(100)
       assert encoded == "100"
+    end
+
+    test "an integer beyond 2^53 is written as the double nearest to it" do
+      for {integer, json} <- [
+            {9_007_199_254_740_992, "9007199254740992"},
+            {9_007_199_254_740_993, "9007199254740992"},
+            {9_007_199_254_740_995, "9007199254740996"},
+            {18_014_398_509_481_983, "18014398509481984"},
+            {-9_007_199_254_740_993, "-9007199254740992"},
+            {1_152_921_504_606_846_976, "1152921504606847000"},
+            {1_152_921_504_606_847_000, "1152921504606847000"},
+            {295_147_905_179_352_825_856, "295147905179352830000"},
+            {295_147_905_179_352_830_000, "295147905179352830000"},
+            {27_173_758_258_727_843_483, "27173758258727840000"},
+            {1_000_000_000_000_000_000_000, "1e+21"},
+            {-1_000_000_000_000_000_000_001, "-1e+21"},
+            {(1 <<< 1024) - (1 <<< 970) - 1, "1.7976931348623157e+308"}
+          ] do
+        assert Jcs.encode(integer) == json
+      end
+    end
+
+    test "an integer too large for a double raises" do
+      for integer <- [(1 <<< 1024) - (1 <<< 970), 1 <<< 1024, -(1 <<< 1024)] do
+        assert_raise ArgumentError, ~r/too large for an IEEE 754 double/, fn ->
+          Jcs.encode(%{"n" => integer})
+        end
+      end
     end
 
     test "float" do
